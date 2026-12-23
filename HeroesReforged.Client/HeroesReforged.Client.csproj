@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <RootNamespace>HeroesReforged.Client</RootNamespace>
+    <AssemblyName>HeroesReforged.Client</AssemblyName>
+    <DofusClientDir Condition="'$(DofusClientDir)' == '' And '$(DOFUS_CLIENT_DIR)' != ''">$(DOFUS_CLIENT_DIR)</DofusClientDir>
+    <DofusClientDir Condition="'$(DofusClientDir)' == ''">C:\Program Files\JondoEmu\Cliente 3.8.2.5</DofusClientDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MelonLoader / Harmony / Il2CppInterop (explicit, no wildcards) -->
+    <Reference Include="$(DofusClientDir)\MelonLoader\net6\MelonLoader.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\net6\0Harmony.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\net6\Il2CppInterop.Runtime.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\net6\Il2CppInterop.Common.dll"><Private>false</Private></Reference>
+
+    <!-- Game & Unity Il2Cpp assemblies (explicit, zero CS0433 duplicates) -->
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppAnkama.AddressableUtility.Runtime.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppAnkama.Dofus.Core.Characters.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppAnkama.Dofus.Core.DataCenter.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppAnkama.Dofus.Protocol.Game.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppAnkama.Utilities.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppCore.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppGoogle.Protobuf.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2Cppmscorlib.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppSystem.Core.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Il2CppUniTask.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\Unity.InputSystem.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\UnityEngine.CoreModule.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\UnityEngine.ImageConversionModule.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\UnityEngine.TextRenderingModule.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DofusClientDir)\MelonLoader\Il2CppAssemblies\UnityEngine.UIElementsModule.dll"><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

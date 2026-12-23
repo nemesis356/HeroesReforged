@@ -1,0 +1,67 @@
+{
+  "id": "heroes-reforged",
+  "version": "1.0.0",
+  "author": "Nemesis",
+  "serverApiVersion": 2,
+  "serverAssembly": "HeroesReforged.Server.dll",
+  "clientAsset": "HeroesReforged.Client.dll",
+  "settings": {
+    "name": "Heroes Reforged",
+    "title": {
+      "es": "Heroes Reforged",
+      "en": "Heroes Reforged",
+      "fr": "Heroes Reforged",
+      "pt": "Heroes Reforged"
+    },
+    "activationSetting": "Enabled",
+    "fields": [
+      {
+        "key": "Enabled",
+        "default": true,
+        "label": {
+          "es": "Modo de héroes",
+          "en": "Hero mode",
+          "fr": "Mode Héros",
+          "pt": "Modo Heróis"
+        },
+        "hint": {
+          "es": "Conecta otros personajes de la cuenta (Ctrl+Tab).",
+          "en": "Connect other characters on the account (Ctrl+Tab).",
+          "fr": "Connectez les autres personnages du compte (Ctrl+Tab).",
+          "pt": "Conecte os outros personagens da conta (Ctrl+Tab)."
+        }
+      },
+      {
+        "key": "MaxHeroes",
+        "default": 7,
+        "minimum": 1,
+        "maximum": 7,
+        "step": 1,
+        "label": {
+          "es": "Héroes a la vez",
+          "en": "Simultaneous heroes",
+          "fr": "Héros simultanés",
+          "pt": "Heróis ao mesmo tempo"
+        },
+        "visibleWhen": {
+          "key": "Enabled",
+          "equals": true
+        }
+      },
+      {
+        "key": "ReloadMapOnSwitch",
+        "default": false,
+        "label": {
+          "es": "Recargar el mapa al cambiar",
+          "en": "Reload map on switch",
+          "fr": "Recharger la carte au changement",
+          "pt": "Recarregar o mapa ao trocar"
+        },
+        "visibleWhen": {
+          "key": "Enabled",
+          "equals": true
+        }
+      }
+    ]
+  }
+}

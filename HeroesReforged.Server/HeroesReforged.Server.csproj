@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <RootNamespace>HeroesReforged.Server</RootNamespace>
+    <AssemblyName>HeroesReforged.Server</AssemblyName>
+    <ServerRefsDirectory Condition="'$(ServerRefsDirectory)' == ''">C:\JondoMods_3825\refs\server</ServerRefsDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(ServerRefsDirectory)\Jondo.Unity.Contract.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
