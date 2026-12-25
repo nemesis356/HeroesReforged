@@ -38,7 +38,8 @@ namespace HeroesReforged.Client
     public class HeroesReforgedClientMod : MelonMod
     {
         private const string Api = "http://127.0.0.1:8888/api/";
-        private const int Places = 8;
+        private const int Columns = 4;
+        private const int MinRows = 2;
         private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         private static readonly ConcurrentQueue<Action> _toUnity = new ConcurrentQueue<Action>();
 
@@ -55,9 +56,12 @@ namespace HeroesReforged.Client
         private static UnityEngine.Texture2D _glow;
 
         private static WindowFigma _window;
+        private static ScrollView _scroll;
         private static VisualElement _grid;
         private static DofusLabel _footer;
         private static DofusLabel _say;
+        private static float _rowHeight;
+        private static float _pendingScrollY = -1f;
 
         public override void OnInitializeMelon()
         {
@@ -651,13 +655,42 @@ namespace HeroesReforged.Client
 
                 var body = new VisualElement();
                 body.style.flexGrow = new StyleFloat(1f);
+                body.style.flexBasis = new StyleLength(0f);
+                body.style.minHeight = new StyleLength(0f);
                 body.style.paddingLeft = new StyleLength(16f);
                 body.style.paddingRight = new StyleLength(16f);
                 body.style.paddingTop = new StyleLength(12f);
                 body.style.paddingBottom = new StyleLength(4f);
+                _scroll = new ScrollView(ScrollViewMode.Vertical);
+                _scroll.style.flexGrow = new StyleFloat(1f);
+                _scroll.style.flexBasis = new StyleLength(0f);
+                _scroll.style.minHeight = new StyleLength(0f);
+                _scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+                _scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                _scroll.mouseWheelScrollSize = Tune("scrollStep", 48f);
+                StyleHeroScrollbar(_scroll);
                 _grid = new VisualElement();
-                _grid.style.flexGrow = new StyleFloat(1f);
-                body.Add(_grid);
+                _grid.style.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Column);
+                _grid.style.flexShrink = new StyleFloat(0f);
+                _grid.style.width = new StyleLength(new Length(100f, LengthUnit.Percent));
+                _scroll.Add(_grid);
+                body.Add(_scroll);
+                try
+                {
+                    _scroll.contentViewport?.RegisterCallback<GeometryChangedEvent>(
+                        DelegateSupport.ConvertDelegate<EventCallback<GeometryChangedEvent>>(
+                            new Action<GeometryChangedEvent>(_ => { UpdateRowHeights(); ApplyPendingScroll(); })),
+                        TrickleDown.NoTrickleDown);
+                }
+                catch { }
+                try
+                {
+                    _scroll.contentContainer?.RegisterCallback<GeometryChangedEvent>(
+                        DelegateSupport.ConvertDelegate<EventCallback<GeometryChangedEvent>>(
+                            new Action<GeometryChangedEvent>(_ => ApplyPendingScroll())),
+                        TrickleDown.NoTrickleDown);
+                }
+                catch { }
                 _say = Label("", 13f);
                 _say.style.unityTextAlign = new StyleEnum<UnityEngine.TextAnchor>(UnityEngine.TextAnchor.MiddleCenter);
                 _say.style.color = new StyleColor(Red);
@@ -682,6 +715,9 @@ namespace HeroesReforged.Client
                 var close = window.header?.rightButton;
                 if (close != null) close.add_Clicked(Do(Close));
                 _window = window;
+                _rowHeight = 0f;
+                _pendingScrollY = -1f;
+                _windowKey = null;
                 Render();
                 _nextPoll = 0f;
             }
@@ -692,13 +728,133 @@ namespace HeroesReforged.Client
             }
         }
 
+        private static void StyleHeroScrollbar(ScrollView scroll)
+        {
+            if (scroll == null) return;
+            try
+            {
+                var scroller = scroll.verticalScroller;
+                if (scroller == null) return;
+                scroller.style.width = new StyleLength(12f);
+                scroller.style.marginLeft = new StyleLength(4f);
+                scroller.style.backgroundColor = new StyleColor(new UnityEngine.Color(0.10f, 0.10f, 0.16f, 0.85f));
+                Round(scroller, 4f);
+
+                if (scroller.lowButton != null)
+                {
+                    scroller.lowButton.style.display = new StyleEnum<DisplayStyle>(DisplayStyle.None);
+                    scroller.lowButton.style.height = new StyleLength(0f);
+                }
+                if (scroller.highButton != null)
+                {
+                    scroller.highButton.style.display = new StyleEnum<DisplayStyle>(DisplayStyle.None);
+                    scroller.highButton.style.height = new StyleLength(0f);
+                }
+                if (scroller.slider != null)
+                {
+                    scroller.slider.style.flexGrow = new StyleFloat(1f);
+                    scroller.slider.style.marginTop = new StyleLength(2f);
+                    scroller.slider.style.marginBottom = new StyleLength(2f);
+                    scroller.slider.style.minWidth = new StyleLength(10f);
+                    scroller.slider.style.width = new StyleLength(10f);
+                }
+
+                var tracker = UQueryExtensions.Q(scroller, "unity-tracker", (string)null);
+                if (tracker != null)
+                {
+                    tracker.style.backgroundColor = new StyleColor(new UnityEngine.Color(0.13f, 0.14f, 0.22f, 0.9f));
+                    tracker.style.borderTopWidth = tracker.style.borderBottomWidth = tracker.style.borderLeftWidth = tracker.style.borderRightWidth = new StyleFloat(0f);
+                    Round(tracker, 4f);
+                }
+
+                var dragger = UQueryExtensions.Q(scroller, "unity-dragger", (string)null);
+                if (dragger != null)
+                {
+                    dragger.style.backgroundColor = new StyleColor(new UnityEngine.Color(0.42f, 0.43f, 0.60f, 0.95f));
+                    dragger.style.minHeight = new StyleLength(32f);
+                    dragger.style.borderTopWidth = dragger.style.borderBottomWidth = dragger.style.borderLeftWidth = dragger.style.borderRightWidth = new StyleFloat(0f);
+                    Round(dragger, 4f);
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Warning($"[Heroes Reforged] Scrollbar styling skipped: {ex.Message}");
+            }
+        }
+
+        private static float RowHeight()
+        {
+            float vh = _scroll?.contentViewport?.resolvedStyle.height ?? 0f;
+            if (!float.IsNaN(vh) && vh > 80f)
+                return Math.Max(200f, (float)Math.Floor(vh / MinRows));
+            float wh = _window?.resolvedStyle.height ?? 0f;
+            if (!float.IsNaN(wh) && wh > 200f)
+                return Math.Max(200f, (float)Math.Floor((wh - 116f) / MinRows));
+            return 332f;
+        }
+
+        private static void UpdateRowHeights()
+        {
+            if (_grid == null || _scroll == null || _windowKey == null) return;
+            float vh = _scroll.contentViewport?.resolvedStyle.height ?? 0f;
+            if (float.IsNaN(vh) || vh <= 80f) return;
+            float h = Math.Max(200f, (float)Math.Floor(vh / MinRows));
+            if (Math.Abs(h - _rowHeight) < 1f) return;
+            _rowHeight = h;
+            for (int i = 0; i < _grid.childCount; i++)
+            {
+                var line = _grid.ElementAt(i);
+                if (line != null) line.style.height = new StyleLength(h);
+            }
+        }
+
+        private static float ClampScrollY(float y)
+        {
+            if (_scroll == null) return 0f;
+            try
+            {
+                float viewH = _scroll.contentViewport?.resolvedStyle.height ?? 0f;
+                float contentH = _scroll.contentContainer?.resolvedStyle.height ?? 0f;
+                float maxY = Math.Max(0f, contentH - viewH);
+                if (float.IsNaN(maxY) || float.IsInfinity(maxY)) maxY = Math.Max(0f, y);
+                return Math.Max(0f, Math.Min(y, maxY));
+            }
+            catch
+            {
+                return Math.Max(0f, y);
+            }
+        }
+
+        private static void ApplyPendingScroll()
+        {
+            if (_scroll == null || _pendingScrollY < 0f) return;
+            try
+            {
+                float viewH = _scroll.contentViewport?.resolvedStyle.height ?? 0f;
+                float contentH = _scroll.contentContainer?.resolvedStyle.height ?? 0f;
+                if (float.IsNaN(viewH) || float.IsNaN(contentH) || viewH <= 1f || contentH <= 1f) return;
+                _scroll.scrollOffset = new UnityEngine.Vector2(0f, ClampScrollY(_pendingScrollY));
+                _pendingScrollY = -1f;
+            }
+            catch { }
+        }
+
         private static void Close()
         {
+            foreach (var kv in _live)
+            {
+                if (!kv.Key.StartsWith("card:", StringComparison.Ordinal)) continue;
+                try { kv.Value.View?.TryCast<Il2CppCore.UILogic.EntityDisplay.AnimatedDisplayerComponent>()?.SetPause(true); } catch { }
+            }
             try { _window?.RemoveFromHierarchy(); } catch { }
             _window = null;
+            _scroll = null;
             _grid = null;
             _footer = null;
             _say = null;
+            _windowKey = null;
+            _rowHeight = 0f;
+            _pendingScrollY = -1f;
         }
 
         private static void Say(string text, bool good = false)
@@ -708,45 +864,82 @@ namespace HeroesReforged.Client
             _say.style.color = new StyleColor(good ? new UnityEngine.Color(0.56f, 0.93f, 0.56f, 1f) : Red);
         }
 
-        /// <summary>The cards: the master, his heroes, the others of the account, and empty places to eight.</summary>
+        /// <summary>The cards: the master, his heroes, the others of the account, scrollable past eight.</summary>
         private static void Render()
         {
             if (_grid == null) return;
-            _grid.Clear();
-            if (_listCode == -1 && _list == null) { _grid.Add(Label(T("loading"))); return; }
-            if (_listCode == 0) { _grid.Add(Label(T("unreachable"))); return; }
+            if (_listCode == -1 && _list == null) { _windowKey = null; _pendingScrollY = -1f; _grid.Clear(); _grid.Add(Label(T("loading"))); return; }
+            if (_listCode == 0) { _windowKey = null; _pendingScrollY = -1f; _grid.Clear(); _grid.Add(Label(T("unreachable"))); return; }
             if (_list is not JsonElement list || !list.TryGetProperty("characters", out var characters))
             {
+                _windowKey = null;
+                _pendingScrollY = -1f;
+                _grid.Clear();
                 _grid.Add(Label(T("world")));
                 return;
             }
-            if (!Bool(list, "on")) { _grid.Add(Label(T("off"))); return; }
-
-            // Drawn again only when something in it changed: taken off and put back, the client's
-            // displayers stop moving.
-            string key = Shape(list) + "|" + _portraits.Count;
-            if (key == _windowKey && _grid.childCount > 0) return;
-            _windowKey = key;
+            if (!Bool(list, "on")) { _windowKey = null; _pendingScrollY = -1f; _grid.Clear(); _grid.Add(Label(T("off"))); return; }
 
             int max = Int(list, "max");
+            // Drawn again only when something in it changed: taken off and put back, the client's
+            // displayers stop moving and the scroll resets.
+            string key = Shape(list) + "|" + _portraits.Count;
+            if (key == _windowKey && _grid.childCount > 0)
+            {
+                if (_footer != null) _footer.text = T("connected", Int(list, "connected"), 1 + max);
+                return;
+            }
+
+            float savedScrollY = _scroll != null ? _scroll.scrollOffset.y : 0f;
+            _windowKey = key;
+
             bool roomLeft = Int(list, "connected") < 1 + max;
             bool masterFighting = Bool(list, "inFight");
             var all = characters.EnumerateArray().ToList();
-            for (int row = 0; row < 2; row++)
+
+            var validIds = new HashSet<long>();
+            foreach (var c in all) validIds.Add(Long(c, "id"));
+            var staleKeys = new List<string>();
+            foreach (var kv in _live)
+            {
+                if (!kv.Key.StartsWith("card:", StringComparison.Ordinal)) continue;
+                if (!long.TryParse(kv.Key.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cardId)
+                    || !validIds.Contains(cardId))
+                    staleKeys.Add(kv.Key);
+            }
+            foreach (var stale in staleKeys)
+            {
+                Release(_live[stale].View);
+                _live.Remove(stale);
+            }
+
+            _grid.Clear();
+            int totalRows = Math.Max(MinRows, (all.Count + Columns - 1) / Columns);
+            float rowH = RowHeight();
+            _rowHeight = rowH;
+            bool useEmptyBoxes = all.Count <= Columns * MinRows;
+            for (int row = 0; row < totalRows; row++)
             {
                 var line = new VisualElement();
                 line.style.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Row);
-                line.style.flexGrow = new StyleFloat(1f);
-                line.style.flexBasis = new StyleLength(0f);
-                for (int column = 0; column < 4; column++)
+                line.style.flexShrink = new StyleFloat(0f);
+                line.style.height = new StyleLength(rowH);
+                line.style.width = new StyleLength(new Length(100f, LengthUnit.Percent));
+                for (int column = 0; column < Columns; column++)
                 {
-                    int at = row * 4 + column;
-                    if (at < all.Count && at < Places) line.Add(Card(all[at], roomLeft, masterFighting));
-                    else line.Add(Empty());
+                    int at = row * Columns + column;
+                    if (at < all.Count) line.Add(Card(all[at], roomLeft, masterFighting));
+                    else if (useEmptyBoxes) line.Add(Empty());
+                    else line.Add(Spacer());
                 }
                 _grid.Add(line);
             }
             if (_footer != null) _footer.text = T("connected", Int(list, "connected"), 1 + max);
+            if (savedScrollY > 0f && _scroll != null)
+            {
+                _pendingScrollY = savedScrollY;
+                _scroll.scrollOffset = new UnityEngine.Vector2(0f, savedScrollY);
+            }
         }
 
         /// <summary>A member's card lines out of the latest list, or null when he is not in it.</summary>
@@ -1134,6 +1327,7 @@ namespace HeroesReforged.Client
                     _tuning[parts[0].Trim()] = value;
             }
             MelonLogger.Msg($"[Heroes Reforged] Tuning read: {string.Join(", ", _tuning.Select(t => t.Key + " = " + t.Value.ToString(CultureInfo.InvariantCulture)))}");
+            if (_scroll != null) _scroll.mouseWheelScrollSize = Tune("scrollStep", 48f);
             _windowKey = null;
             _panelKey = null;
             _nextPoll = 0f;
@@ -1144,6 +1338,7 @@ namespace HeroesReforged.Client
             var place = new VisualElement();
             place.style.flexGrow = new StyleFloat(1f);
             place.style.flexBasis = new StyleLength(0f);
+            place.style.minWidth = new StyleLength(0f);
             place.style.marginLeft = new StyleLength(6f);
             place.style.marginRight = new StyleLength(6f);
             place.style.marginTop = new StyleLength(6f);
@@ -1157,6 +1352,14 @@ namespace HeroesReforged.Client
             var place = Place();
             place.style.backgroundColor = new StyleColor(new UnityEngine.Color(0.13f, 0.14f, 0.22f, 0.55f));
             Round(place, 3f);
+            return place;
+        }
+
+        /// <summary>An invisible placeholder preserving 4-column card widths on the last row past eight.</summary>
+        private static VisualElement Spacer()
+        {
+            var place = Place();
+            place.pickingMode = PickingMode.Ignore;
             return place;
         }
 
